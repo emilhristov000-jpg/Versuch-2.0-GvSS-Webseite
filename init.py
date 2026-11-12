@@ -1,19 +1,16 @@
 import os
 import secrets
-
 from flask import Flask, redirect, render_template, request, session
 from flask_admin import Admin, AdminIndexView, BaseView, expose
 from flask_admin.contrib.sqla import ModelView
 from flask_admin.theme import Bootstrap4Theme
-
-from py_Folder import slq
-from py_Folder.slq import db, fach_erstellung
+from py_Folder.slq import *
 
 
 
 app = Flask(__name__)
 
-app.config["SECRET_KEY"] = secrets.token_hex(32)
+app.config['PERMANENT_SESSION_LIFETIME'] = 1800
 
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL",
@@ -23,13 +20,14 @@ app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
 db.init_app(app)
 
 schluessel_datei = "geheim.key"
-if os.path.exists(schluessel_datei):
+try:
     with open(schluessel_datei, "rb") as datei:
         schluessel = datei.read()
-else:
-    schluessel = secrets.token_hex(32).encode("utf-8")
+except FileNotFoundError:
+    schluessel = secrets.token_bytes(32)
     with open(schluessel_datei, "wb") as datei:
         datei.write(schluessel)
+app.config["SECRET_KEY"] = schluessel
 
 @app.route("/", methods=["GET", "POST"])
 def anmeldung():
@@ -37,30 +35,89 @@ def anmeldung():
         email = request.form.get("mail", "").strip().lower()
         passwort = request.form.get("paso", "")
 
-        benutzer = slq.suche(email)
+        benutzer = suche(User,"mail",email)
 
         if benutzer and benutzer.password == passwort:
+            session.permanent = True
             session["id"] = benutzer.id
             session["class_id"] = benutzer.Klassen
             session["user_role"] = benutzer.rolle
-            return redirect("/wo")
+            return redirect("/dashboard")
 
         return render_template("startseite.html", error="Fehlerhafter Versuch")
 
     return render_template("startseite.html")
 
 
-@app.route("/wo", methods=["GET", "POST"])
-def wo():
+@app.route("/dashboard", methods=["GET", "POST"])
+def dashboard():
     fächer = ["Mathe","Deutsch","English","BWL","DVA","Physik"]
+    nutzerid = session.get("id")
+    benutzer = db.session.get(User, nutzerid) if nutzerid else None
+    if benutzer is None:
+        if request.method == "POST":
+            return render_template(
+                "startseite.html",
+                error="Deine Anmeldung ist abgelaufen. Bitte melde dich nochmals an.",
+            )
+        return redirect("/")
+    
+    meldung = None
+    suchergebnisse = []
+    suchmeldung = None
     if request.method == "POST":
-        nutzerid = session.get("id")
-        if nutzerid:
-            for fach in request.form.getlist("fach"):
-                fach_erstellung(fach, nutzerid)
-    return render_template("dashboard_fur_shs.html",fächer=fächer)
+        suchfaecher = request.form.getlist("fach")
+        sucherreichbarkeit = request.form.getlist("wochentag")
+        if not suchfaecher:
+            meldung = "Bitte wähle mindestens ein Fach aus."
 
+        for fach in suchfaecher:
+            if fach in fächer and not allesuchen(
+                Fach, ["schülerid", "fachname"], [benutzer.id, fach],["fachname"]
+            ):
+                fach_erstellung(fach, benutzer.id)
 
+        for tag in sucherreichbarkeit:
+            if tag in ["montag", "dienstag", "mittwoch", "donnerstag", "freitag"] and not allesuchen(
+                Erreichbarkeit,
+                ["schülerid", "erreichbarkeitstage"],
+                [benutzer.id, tag],
+                ["erreichbarkeitstage"]
+            ):
+                Erreichbarkeit_erstellung(benutzer.id, tag)
+
+    faechern = allesuchen(Fach,["schülerid"],[nutzerid],["fachname"])
+    return render_template(
+        "dashboard_fur_shs.html",
+        fächer=fächer,
+        faechern=faechern,
+        meldung=meldung,
+        suchergebnisse=suchergebnisse,
+        suchmeldung=suchmeldung,
+        user=benutzer,
+        class_id=benutzer.Klassen,
+    )
+
+@app.route("/erreichbarkeit", methods=["GET", "POST"])
+def erreichbarkeit():
+
+    fächer = ["Mathe", "Deutsch", "English", "BWL", "DVA", "Physik"]
+    nutzerid = session.get("id")
+    benutzer = db.session.get(User, nutzerid) if nutzerid else None
+    if benutzer is None:
+        if request.method == "POST":
+            return render_template(
+                "startseite.html",
+                error="Deine Anmeldung ist abgelaufen. Bitte melde dich nochmals an.",
+            ), 401
+        return redirect("/")
+
+    
+
+    
+
+    return render_template("dashboard_fur_shs.html")
+    
 
 class AdminProbe(AdminIndexView):
     def is_accessible(self):
@@ -83,17 +140,39 @@ admin = Admin(
 class adminprobe(BaseView):
     @expose('/')
     def neue_custom_seite(self):
-        return self.render('admin/index.html')
+        fach_statistiken = db.session.query(
+            Fach.fachname,
+            db.func.count(Fach.id),
+        ).group_by(Fach.fachname).order_by(Fach.fachname).all()
+
+        return self.render(
+            'admin/index.html',
+            fach_statistiken=[
+                {"fachname": fachname, "anzahl": anzahl}
+                for fachname, anzahl in fach_statistiken
+            ],
+        )
 
     @expose('/details/')
     def details(self):
         return self.render('admin/daten_details.html')
 
+class ErreichbarkeitAdminView(ModelView):
+    column_list = ("schueler", "erreichbarkeitstage")
+    column_labels = {"schueler": "Schülername"}
+
+    column_formatters = {
+        "schueler": lambda view, context, model, name:
+            f"{model.schueler.name} {model.schueler.nachname}"
+            if model.schueler else "Unbekannt"
+    }
+
 admin.add_views(
     adminprobe(name="Versuch2", endpoint="custom"),
-    ModelView(slq.User, db, name="Benutzer"),
-    ModelView(slq.Fach, db, name="Fächer"),
-    ModelView(slq.Termin, db, name="Termine"),
+    ModelView(User, db, name="Benutzer"),
+    ModelView(Fach, db, name="Fächer"),
+    ModelView(Termin, db, name="Termine"),
+    ErreichbarkeitAdminView(Erreichbarkeit, db, name="Erreichbarkeit")
 )
 # slq.erstellung("emo.He@gvss.de", "password", "emo", "emo2", "10A")
 
