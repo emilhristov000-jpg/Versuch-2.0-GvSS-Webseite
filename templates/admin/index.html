@@ -1,18 +1,25 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Home</title>
-</head>
-<body>
-        {% extends 'admin/master.html' %}
+{% extends 'admin/master.html' %}
 
-    {% block body %}
-    <div class="container-fluid mt-4">
-        <h1>hallo</h1>
-        <p>Yo bro</p>
-    </div>
-    {% endblock %}
-</body>
-</html>
+{% block body %}
+    <h1>Angebote nach Fach</h1>
+    {% if fach_statistiken %}
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Fach</th>
+                    <th>Anzahl Angebote</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for statistik in fach_statistiken %}
+                    <tr>
+                        <td>{{ statistik.fachname }}</td>
+                        <td>{{ statistik.anzahl }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>Noch keine Fächer-Angebote vorhanden.</p>
+    {% endif %}
+{% endblock %}
