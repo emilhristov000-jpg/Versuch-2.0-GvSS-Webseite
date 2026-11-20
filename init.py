@@ -1,3 +1,4 @@
+import json
 import os
 import secrets
 from flask import Flask, redirect, render_template, request, session
@@ -11,6 +12,12 @@ from py_Folder.slq import *
 app = Flask(__name__)
 
 app.config['PERMANENT_SESSION_LIFETIME'] = 1800
+with open(os.path.join(os.path.dirname(__file__), "config.json"), encoding="utf-8") as config_file:
+    config = json.load(config_file)
+admin_password = config.get("admin_password")
+if not isinstance(admin_password, str) or not admin_password:
+    raise ValueError("config.json must contain a non-empty admin_password")
+app.config["ADMIN_PASSWORD"] = admin_password
 
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL",
@@ -119,13 +126,41 @@ def erreichbarkeit():
     return render_template("dashboard_fur_shs.html")
     
 
-class AdminProbe(AdminIndexView):
-    def is_accessible(self):
-        return True  # session.get("user_role") == "admin"
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if session.get("admin_authenticated") is True:
+        return redirect("/admin/")
 
-    
+    error = None
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        configured_password = app.config["ADMIN_PASSWORD"]
+        if secrets.compare_digest(
+            password.encode("utf-8"),
+            configured_password.encode("utf-8"),
+        ):
+            session.permanent = True
+            session["admin_authenticated"] = True
+            return redirect("/admin/")
+        error = "Falsches Passwort."
+
+    return render_template("admin_login.html", error=error)
+
+
+class AdminAuthenticationMixin:
+    def is_accessible(self):
+        return session.get("admin_authenticated") is True
+
     def inaccessible_callback(self, name, **kwargs):
-        return redirect("/")
+        return redirect("/admin/login")
+
+
+class AdminProbe(AdminAuthenticationMixin, AdminIndexView):
+    pass
+
+
+class AdminModelView(AdminAuthenticationMixin, ModelView):
+    pass
 
 
 admin = Admin(
@@ -136,8 +171,7 @@ admin = Admin(
 )
 
 
-
-class adminprobe(BaseView):
+class adminprobe(AdminAuthenticationMixin, BaseView):
     @expose('/')
     def neue_custom_seite(self):
         fach_statistiken = db.session.query(
@@ -157,7 +191,7 @@ class adminprobe(BaseView):
     def details(self):
         return self.render('admin/daten_details.html')
 
-class ErreichbarkeitAdminView(ModelView):
+class ErreichbarkeitAdminView(AdminModelView):
     column_list = ("schueler", "erreichbarkeitstage")
     column_labels = {"schueler": "Schülername"}
 
@@ -169,9 +203,9 @@ class ErreichbarkeitAdminView(ModelView):
 
 admin.add_views(
     adminprobe(name="Versuch2", endpoint="custom"),
-    ModelView(User, db, name="Benutzer"),
-    ModelView(Fach, db, name="Fächer"),
-    ModelView(Termin, db, name="Termine"),
+    AdminModelView(User, db, name="Benutzer"),
+    AdminModelView(Fach, db, name="Fächer"),
+    AdminModelView(Termin, db, name="Termine"),
     ErreichbarkeitAdminView(Erreichbarkeit, db, name="Erreichbarkeit")
 )
 # slq.erstellung("emo.He@gvss.de", "password", "emo", "emo2", "10A")
