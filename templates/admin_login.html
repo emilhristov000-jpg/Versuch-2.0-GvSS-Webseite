@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin-Anmeldung</title>
+</head>
+<body>
+    <main>
+        <h1>Admin-Anmeldung</h1>
+        <form method="post">
+            <label for="password">Admin-Passwort</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+            <button type="submit">Anmelden</button>
+        </form>
+        {% if error %}
+            <p role="alert">{{ error }}</p>
+        {% endif %}
+    </main>
+</body>
+</html>
