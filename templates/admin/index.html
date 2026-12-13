@@ -1,25 +1,29 @@
 {% extends 'admin/master.html' %}
 
 {% block body %}
-    <h1>Angebote nach Fach</h1>
-    {% if fach_statistiken %}
+    <h1>Angenommene Angebote</h1>
+    {% if schueler_angebote %}
         <table class="table table-striped">
             <thead>
                 <tr>
-                    <th>Fach</th>
-                    <th>Anzahl Angebote</th>
+                    <th>Name</th>
+                    <th>Fächer</th>
+                    <th>Verfügbarkeit</th>
+                    <th>Status</th>
                 </tr>
             </thead>
             <tbody>
-                {% for statistik in fach_statistiken %}
+                {% for angebot in schueler_angebote %}
                     <tr>
-                        <td>{{ statistik.fachname }}</td>
-                        <td>{{ statistik.anzahl }}</td>
+                        <td>{{ angebot.user.name }} {{ angebot.user.nachname }}</td>
+                        <td>{{ angebot.faecher|join(', ') }}</td>
+                        <td>{{ angebot.tage|join(', ') if angebot.tage else 'Keine Tage angegeben' }}</td>
+                        <td>{{ angebot.status }}</td>
                     </tr>
                 {% endfor %}
             </tbody>
         </table>
     {% else %}
-        <p>Noch keine Fächer-Angebote vorhanden.</p>
+        <p>Noch keine Angebote wurden zugesagt.</p>
     {% endif %}
 {% endblock %}
