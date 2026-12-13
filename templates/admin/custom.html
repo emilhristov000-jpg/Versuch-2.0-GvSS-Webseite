@@ -1,0 +1,42 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+    <h1>Offene und abgelehnte Angebote</h1>
+    {% if schueler_angebote %}
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Fächer</th>
+                    <th>Verfügbarkeit</th>
+                    <th>Status</th>
+                    <th class="text-right">Aktion</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for angebot in schueler_angebote %}
+                    <tr>
+                        <td>{{ angebot.user.name }} {{ angebot.user.nachname }}</td>
+                        <td>{{ angebot.faecher|join(', ') }}</td>
+                        <td>{{ angebot.tage|join(', ') if angebot.tage else 'Keine Tage angegeben' }}</td>
+                        <td>{{ angebot.status }}</td>
+                        <td class="text-right text-nowrap">
+                            {% if angebot.status == 'Offen' %}
+                                <form method="post" action="{{ url_for('custom.entscheidung', user_id=angebot.user.id, status=1) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button type="submit" class="btn btn-success btn-sm">Zusagen</button>
+                                </form>
+                                <form method="post" action="{{ url_for('custom.entscheidung', user_id=angebot.user.id, status=-1) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button type="submit" class="btn btn-danger btn-sm">Absagen</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>Keine offenen oder abgelehnten Angebote.</p>
+    {% endif %}
+{% endblock %}
